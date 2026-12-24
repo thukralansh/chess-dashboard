@@ -1,6 +1,7 @@
 #!/bin/zsh
 # chess          start the dashboard (if needed) and open it
 # chess update   get new games, analyse them, then open it
+# chess publish  publish a read-only copy for others (see README)
 # chess stop     stop the dashboard
 here="${0:A:h}"; cd "$here" || exit 1
 url=http://localhost:8765
@@ -35,9 +36,10 @@ case "${1:-start}" in
     echo "Chess dashboard is running at $url  (stop it with: chess stop)"
     [[ -n $CHESS_NO_OPEN ]] || open $url ;;
   update) setup; exec .venv/bin/python update.py --open ;;
+  publish) setup; exec .venv/bin/python publish.py ;;
   stop)
     # only ever stops this dashboard, never another program using the port
     pids=($(pgrep -f "$here/server.py"))
     if (( $#pids )); then kill $pids && echo "Dashboard stopped."; else echo "The dashboard isn't running."; fi ;;
-  *) echo "Usage: chess [update|stop]"; exit 1 ;;
+  *) echo "Usage: chess [update|publish|stop]"; exit 1 ;;
 esac

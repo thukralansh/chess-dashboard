@@ -4,7 +4,8 @@ const $ = s => document.querySelector(s), NS = "http://www.w3.org/2000/svg";
 const WHO = new URLSearchParams(location.search).get("player"), forWho = WHO ? "player=" + encodeURIComponent(WHO) : "";
 /* the page is written to "you"; for a guest the same sentences become "they" (names after "vs" are left alone) */
 const THEY = {you: "they", your: "their", "you're": "they're", "you've": "they've"};
-const voice = s => !WHO || typeof s !== "string" ? s : s.replace(/\b(costs|gave) you\b/g, "$1 them").replace(/(?<![\w-]|vs )(you're|you've|your|you)(?![\w-])/gi, w => { const t = THEY[w.toLowerCase()]; return w[0] === "Y" ? t[0].toUpperCase() + t.slice(1) : t; });
+const THIRD = WHO || window.LIVE;   /* someone else is reading: "they", not "you" */
+const voice = s => !THIRD || typeof s !== "string" ? s : s.replace(/\b(costs|gave) you\b/g, "$1 them").replace(/(?<![\w-]|vs )(you're|you've|your|you)(?![\w-])/gi, w => { const t = THEY[w.toLowerCase()]; return w[0] === "Y" ? t[0].toUpperCase() + t.slice(1) : t; });
 function h(tag, attrs, ...kids) {
   const svg = ["svg","g","path","rect","line","circle","text","polygon","use"].includes(tag);
   const e = svg ? document.createElementNS(NS, tag) : document.createElement(tag);
@@ -326,7 +327,7 @@ function frame() {
   const {d, g, mine, frames, notes, gems} = V, f = frames[V.f], m = f.m, my = f.i % 2 === mine, me = mine ? "black" : "white", opp = mine ? "white" : "black", note = my && notes.get(f.i), star = my && !f.ask && gems.get(f.i);
   const clk = s => { for (let i = f.ask ? f.i - 1 : f.i; i >= 0; i--) if (i % 2 === s) return clock(d.moves[i].clk); return "10:00"; };
   let bal = 0; for (const c of f.fen.split(" ")[0]) { const v = VAL[c.toLowerCase()]; if (v) bal += (c < "a") === !mine ? v : -v; }
-  const seat = (name, rating, color, s, up, you) => h("div", {class: "seat"}, disc(color), h("span", {}, h("b", {}, name), ` ${rating}`), h("span", {class: "sub"}, `${you && !WHO ? "You, " : ""}${cap(color)}${up > 0 ? `, up ${up}` : ""}`), h("span", {class: "t"}, clk(s)));
+  const seat = (name, rating, color, s, up, you) => h("div", {class: "seat"}, disc(color), h("span", {}, h("b", {}, name), ` ${rating}`), h("span", {class: "sub"}, `${you && !THIRD ? "You, " : ""}${cap(color)}${up > 0 ? `, up ${up}` : ""}`), h("span", {class: "t"}, clk(s)));
   const mywin = mine ? 100 - f.white : f.white, next = frames.findIndex((x, j) => j > V.f && x.ask);
   $("#stage").replaceChildren(h("div", {class: "stage"}, seat(g.opponent, g.opp_rating, opp, 1 - mine, -bal), h("div", {class: "bd"}, h("div", {class: "ev", role: "img", "aria-label": `Your winning chances: ${pct(mywin)}`, ...hover("Your winning chances", [[pct(mywin), ""]])}, h("i", {class: opp, style: `flex:${100 - mywin}`}), h("i", {class: me, style: `flex:${mywin}`})),
     board(f.fen, !!mine, {coords: true, last: f.ask ? null : m.uci, arrows: f.ask ? [[m.uci, "var(--neg)"], [m.best, "var(--s1)"]] : []})), seat(D.name, g.my_rating, me, mine, bal, true),
@@ -424,7 +425,7 @@ async function lookUp() {
 }
 async function players() {
   const p = await (await fetch("/api/players")).json();
-  $("#name").textContent = p.name; $("#me").href = "https://www.chess.com/member/" + p.user; $("#me").textContent = `${p.user} on chess.com ↗`;
+  $("#name").textContent = p.name; $("#me").href = "https://www.chess.com/member/" + p.user; $("#me").textContent = p.name === p.user ? "chess.com ↗" : `${p.user} on chess.com ↗`;
   $("#recent").replaceChildren(...p.guests.map(g => h("option", {value: g})));
   return p;
 }

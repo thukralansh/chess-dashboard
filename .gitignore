@@ -5,6 +5,7 @@ data.json
 *.db-*
 *.tmp
 guests/
+live/
 
 # Local machine
 .venv/

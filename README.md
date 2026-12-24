@@ -25,6 +25,7 @@ After that, only new games are analysed.
 
     ./chess           # start it and open http://localhost:8765
     ./chess update    # get new games first, then open it
+    ./chess publish   # update your read-only copy, if you share one
     ./chess stop      # stop it
 
 To run `chess` from anywhere, link it into a folder on your PATH:
@@ -43,6 +44,22 @@ last 50 games next to theirs, and "My stats" takes you back.
 Each player gets their own files in `guests/`, never in your database. They are deleted after 24
 hours, or straight away with "Delete report".
 
+## Sharing a read-only copy
+
+`./chess publish` builds a copy of your finished report in `live/` that runs on
+[Streamlit Community Cloud](https://streamlit.io/cloud). Visitors can browse it, but they can't look
+up players or fetch games: that only happens on your computer. **Everything in your report, including
+opponents' usernames, is visible to anyone who can open the app.**
+
+To set it up once, with the [GitHub CLI](https://cli.github.com):
+
+    .venv/bin/python publish.py --build
+    cd live && git init -b main && git add -A && git commit -m "Dashboard"
+    gh repo create chess-dashboard-live --private --source=. --push
+
+Then deploy that repository on Streamlit with `streamlit_app.py` as the main file. After that,
+`./chess update` followed by `./chess publish` refreshes the app.
+
 ## How it works
 
     chess.com public API -> sync.py -> chess.db (SQLite) -> analyze.py (Stockfish)
@@ -57,6 +74,7 @@ hours, or straight away with "Delete report".
 - `server.py` serves the page to this computer only, using Python's standard library
 - `index.html` and `app.js` are the page: plain JavaScript and SVG, no build step
 - `update.py` is the script behind `./chess update`
+- `publish.py` and `streamlit/` build the read-only copy
 
 Grades are by winning chances lost in one move: inaccuracy 5+, mistake 10+, blunder 20+ points.
 Accuracy uses Lichess's published formulas, so it reads higher than chess.com's score.
@@ -64,7 +82,7 @@ Accuracy uses Lichess's published formulas, so it reads higher than chess.com's 
 ## Your data
 
 Your username (`config.json`), games, reports and lookups stay on your computer and are listed in
-`.gitignore`. To switch to another username, delete `config.json`, `chess.db` and `data.json`, then
+`.gitignore`, unless you choose to share a read-only copy. To switch to another username, delete `config.json`, `chess.db` and `data.json`, then
 run `./chess` again.
 
 ## Credits
