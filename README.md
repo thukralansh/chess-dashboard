@@ -71,3 +71,11 @@ run `./chess` again.
 
 [python-chess](https://github.com/niklasf/python-chess), which includes the piece drawings by
 Colin M.L. Burnett, and [Stockfish](https://stockfishchess.org). Not affiliated with chess.com.
+
+## Author and licence
+
+Created and owned by [thukralansh](https://github.com/thukralansh).
+
+Copyright (C) 2026 thukralansh. Free software under the [GNU General Public License v3.0](LICENSE):
+you may use, change and share it, but anything you distribute that is based on it must stay under
+the same licence, with its source code available. It comes with no warranty.
