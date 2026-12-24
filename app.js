@@ -204,7 +204,7 @@ function mistakes() {
     h("div", {class: "g", style: "grid-template-columns:1fr 1fr"},
       card("What goes wrong", "Times per 100 games. Click one to look closer.", bars(cs.map(x => ({label: x.name, value: 100 * x.n / A.length, on: x === c, tip: [[x.n, "times"], [f1(x.cost / x.n), "points of winning chance lost on average"]], onclick: () => { hide(); S.cause = x.k; draw(); }})), {fmt: v => v.toFixed(0), lab: 200})),
       h("div", {class: "card"}, h("div", {style: "display:flex;justify-content:space-between;gap:16px;align-items:start"}, h("div", {}, h("h3", {style: "font-size:20px"}, c.name), trend(c)), h("button", {class: "btn", onclick: () => openCause(c.k)}, `See all ${c.n}`)), h("p", {style: "margin:10px 0 18px"}, c.tip),
-        h("div", {class: "g g3", style: "gap:16px"}, ex.map(m => h("button", {class: "row", style: "padding:0", onclick: () => openMoment(m), "aria-label": `Open ${moveNo(m.ply)} ${m.played}`}, board(m.fen, m.color === "black", {arrows: arrowsOf(m)}), h("p", {class: "sub", style: "margin-top:8px"}, side(m.color)), h("p", {class: "sub"}, `${pct(m.before)} → ${pct(m.after)}`)))),
+        h("div", {class: "g g3 trio", style: "gap:16px"}, ex.map(m => h("button", {class: "row", style: "padding:0", onclick: () => openMoment(m), "aria-label": `Open ${moveNo(m.ply)} ${m.played}`}, board(m.fen, m.color === "black", {arrows: arrowsOf(m)}), h("p", {class: "sub", style: "margin-top:8px"}, side(m.color)), h("p", {class: "sub"}, `${pct(m.before)} → ${pct(m.after)}`)))),
         h("div", {style: "margin:14px 0 18px"}, legend([["You played", "var(--neg)"], ["Stockfish prefers", "var(--s1)"]])), h("p", {class: "sub"}, "Per game, by week"), lineChart([{name: c.name.toLowerCase(), color: "var(--s1)", pts: weekly(A, perGame(m => m.cause === c.k))}], {H: 130, zero: true, fmt: v => v.toFixed(2)}))),
     h("div", {class: "g g2 gap"}, card("Blunders and mistakes over time", "Average per game, by week", legend([["Blunders", "var(--s1)"], ["Mistakes", "var(--s2)"]]), lineChart([{name: "blunders", color: "var(--s1)", pts: bl}, {name: "mistakes", color: "var(--s2)", pts: mi}], {zero: true}), numbers(["Week of", "Blunders", "Mistakes", "Games"], bl.map((p, i) => [day(p.x), f1(p.y), f1(mi[i].y), p.n]))),
       card("Pieces you hang", "How often each was left to be taken", bars(pieces, {fmt: String, lab: 70}), numbers(["Mistake", "First half", "Second half", ""], cs.map(x => [x.name, x.early.toFixed(2), x.late.toFixed(2), trend(x)]))))];
@@ -243,7 +243,7 @@ const GEM = {brilliant: ["Brilliant", "var(--s3)"], tricky: ["Tricky", "var(--s2
 const gemWhy = b => b.why === "sacrifice" ? `Offered a ${b.piece}` : b.why === "fork" ? "Forked two pieces" : "Threatened checkmate";
 function special() {
   const of = k => B.filter(b => b.kind === k).sort((a, b) => b.t - a.t), br = of("brilliant"), tr = of("tricky"), hit = tr.filter(b => b.worked).length;
-  const tile = b => { const g = byId(b.g); return h("button", {class: "gem", onclick: () => { S.kind = b.kind; want = {id: b.g, ply: b.ply}; goGames(); }}, board(b.fen, b.color === "black", {arrows: [[b.playedUci, GEM[b.kind][1]]]}),
+  const tile = b => { const g = byId(b.g); return h("button", {class: "gem", onclick: () => { S.kind = b.kind; want = {id: b.g, ply: b.ply}; jump = true; goGames(); }}, board(b.fen, b.color === "black", {arrows: [[b.playedUci, GEM[b.kind][1]]]}),
     h("b", {}, `${moveNo(b.ply)} ${b.played}`), h("p", {class: "sub"}, gemWhy(b)), h("p", {class: "sub"}, side(b.color)), h("p", {class: "sub"}, gline(g))); };
   const block = (k, list, text) => { const n = 10, grid = h("div", {class: "gems"}, list.slice(0, n).map(tile)), more = list.length > n && h("button", {class: "btn", style: "margin-top:22px", onclick: () => { grid.append(...list.slice(n).map(tile)); more.remove(); }}, `Show all ${list.length}`);
     return [h("div", {class: "sec"}, h("h3", {}, h("span", {class: "key", style: `background:${GEM[k][1]}`}), `${GEM[k][0]} (${list.length})`), h("span", {class: "sub"}, text)), list.length ? grid : none("None in this selection."), more]; };
@@ -290,11 +290,12 @@ function compare() {
 /* ---------- games ---------- */
 const byId = id => D.games.find(g => g.id === id), moveNo = ply => Math.floor(ply / 2) + 1 + (ply % 2 ? "…" : ".");
 const gline = g => `${{win: "Won", loss: "Lost", draw: "Drew"}[g.outcome]} vs ${g.opponent}, ${day(g.end_time)}`;
-let V = null, want = null;
+let V = null, want = null, jump = false;   /* jump: on small screens, go straight to the board */
+const toBoard = () => { if (matchMedia("(max-width:1100px)").matches) $("#stage")?.scrollIntoView(); };
 const goGames = () => { if (location.hash === "#games") draw(); else location.hash = "games"; scrollTo(0, 0); };
 function openCause(k) { S.kind = k; want = null; goGames(); }
-function openMoment(m) { S.kind = m.cause; want = {id: m.g, ply: m.ply}; goGames(); }
-function openGame(id) { S.kind = "games"; want = {id, ply: 0}; goGames(); }
+function openMoment(m) { S.kind = m.cause; want = {id: m.g, ply: m.ply}; jump = true; goGames(); }
+function openGame(id) { S.kind = "games"; want = {id, ply: 0}; jump = true; goGames(); }
 function games() {
   const whole = S.kind === "games", gem = GEM[S.kind], list = h("div", {class: "list"});
   let rows = whole ? [...A].reverse().map(g => ({id: g.id, ply: 0, t: gline(g), s: `${g.opening}, ${f1(g.acc)}`, c: g.color}))
@@ -302,12 +303,12 @@ function games() {
     : M.filter(m => m.cause && (S.kind === "all" || m.cause === S.kind)).sort((a, b) => S.sort === "big" ? b.loss - a.loss || b.t - a.t : b.t - a.t).map(m => ({id: m.g, ply: m.ply, t: `${S.kind === "all" ? CAUSE[m.cause][0] + ": " : ""}${moveNo(m.ply)} ${m.played}`, s: `${pct(m.before)} → ${pct(m.after)} vs ${byId(m.g).opponent}`, c: m.color}));
   const w = want && rows.find(r => r.id === want.id && r.ply === want.ply);
   rows = rows.slice(0, whole ? 700 : 80); if (w && !rows.includes(w)) rows.unshift(w);
-  const pick = (r, b) => { for (const x of list.children) x.removeAttribute("aria-current"); b.setAttribute("aria-current", "true"); viewer(r.id, r.ply); };
-  list.append(...rows.map(r => h("button", {class: "row", onclick: e => { want = {id: r.id, ply: r.ply}; pick(r, e.currentTarget); }}, r.t, h("div", {class: "sub"}, h("span", {class: "disc " + r.c, role: "img", "aria-label": "You played " + r.c}), r.s))));
+  const pick = (r, b) => { for (const x of list.children) x.removeAttribute("aria-current"); b.setAttribute("aria-current", "true"); return viewer(r.id, r.ply); };
+  list.append(...rows.map(r => h("button", {class: "row", onclick: e => { want = {id: r.id, ply: r.ply}; pick(r, e.currentTarget).then(toBoard); }}, r.t, h("div", {class: "sub"}, h("span", {class: "disc " + r.c, role: "img", "aria-label": "You played " + r.c}), r.s))));
   const sel = (key, opts, label) => h("select", {"aria-label": label, onchange: e => { S[key] = e.target.value; want = null; draw(); }}, opts.map(([v, l]) => h("option", {value: v, selected: S[key] === v}, l)));
-  const out = h("div", {class: "play"}, h("div", {}, h("div", {class: "g", style: "gap:8px"}, sel("kind", [["all", "All mistakes"], ...Object.entries(CAUSE).map(([k, v]) => [k, v[0]]), ["brilliant", "Brilliant moves"], ["tricky", "Tricky moves"], ["games", "Whole games"]], "Show"), !whole && !gem && sel("sort", [["big", "Costliest first"], ["new", "Newest first"]], "Sort by")), list), h("div", {id: "stage"}), h("div", {id: "side"}));
+  const out = h("div", {class: "play"}, h("div", {}, h("div", {class: "g pair", style: "gap:8px"}, sel("kind", [["all", "All mistakes"], ...Object.entries(CAUSE).map(([k, v]) => [k, v[0]]), ["brilliant", "Brilliant moves"], ["tricky", "Tricky moves"], ["games", "Whole games"]], "Show"), !whole && !gem && sel("sort", [["big", "Costliest first"], ["new", "Newest first"]], "Sort by")), list), h("div", {id: "stage"}), h("div", {id: "side"}));
   const i = Math.max(0, w ? rows.indexOf(w) : 0);
-  if (rows.length) queueMicrotask(() => { pick(rows[i], list.children[i]); if (i) list.scrollTop = list.children[i].offsetTop - list.offsetTop - 80; }); else list.append(none("Nothing here for this selection."));
+  if (rows.length) queueMicrotask(() => { const p = pick(rows[i], list.children[i]); if (jump) p.then(toBoard); jump = false; if (i) list.scrollTop = list.children[i].offsetTop - list.offsetTop - 80; }); else list.append(none("Nothing here for this selection."));
   return [out];
 }
 const VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
@@ -355,6 +356,7 @@ function draw() {
   G = D.games.filter(g => g.end_time >= cut && (S.color === "all" || g.color === S.color)); A = G.filter(g => g.analyzed);
   const ids = new Set(A.map(g => g.id)); M = D.moments.filter(m => ids.has(m.g)); B = D.gems.filter(b => ids.has(b.g));
   $("#nav").replaceChildren(...Object.entries(VIEWS).map(([k, [l]]) => h("a", {href: "#" + k, "aria-current": k === v ? "page" : null}, l)));
+  const nav = $("#nav"), cur = nav.querySelector("[aria-current]"); nav.scrollLeft = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
   for (const [id, key, opts] of [["#period", "days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [184, "6 months"]]], ["#color", "color", [["all", "Both"], ["white", "White"], ["black", "Black"]]]])
     $(id).replaceChildren(...opts.map(([x, l]) => h("button", {"aria-pressed": String(S[key] === x), onclick: () => { S[key] = x; draw(); }}, (x === "white" || x === "black") && disc(x), l)));
   for (const a of document.querySelectorAll("[data-home]")) a.href = "/" + (v === "compare" ? "" : location.hash);
@@ -426,6 +428,7 @@ async function lookUp() {
 async function players() {
   const p = await (await fetch("/api/players")).json();
   $("#name").textContent = p.name; $("#me").href = "https://www.chess.com/member/" + p.user; $("#me").textContent = p.name === p.user ? "chess.com ↗" : `${p.user} on chess.com ↗`;
+  if (/^https?:/.test(p.site || "")) { $("#site").href = p.site; $("#site span").textContent = new URL(p.site).host.replace(/^www\./, ""); $("#site").hidden = false; }
   $("#recent").replaceChildren(...p.guests.map(g => h("option", {value: g})));
   return p;
 }

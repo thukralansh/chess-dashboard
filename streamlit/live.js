@@ -8,7 +8,7 @@ window.fetch = async path => {
   const reply = (body, ok = true) => ({ok, status: ok ? 200 : 404, json: async () => body, text: async () => body});
   switch (u.pathname) {
     case "/api/data": return reply(d.report);
-    case "/api/players": return reply({user: d.report.user, name: d.report.name, guests: []});
+    case "/api/players": return reply({user: d.report.user, name: d.report.name, site: d.site, guests: []});
     case "/api/status": return reply({running: false});
     case "/pieces.svg": return reply(d.pieces);
     case "/api/game": { const g = d.details[u.searchParams.get("id")]; return reply(g || {error: "not found"}, !!g); }

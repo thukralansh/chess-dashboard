@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import chess.svg
 import analyze, insights, sync
-from db import CONFIG, DB, GUEST_HOURS, GUESTS, ME, NAME, ROOT, guest
+from db import CONFIG, DB, GUEST_HOURS, GUESTS, ME, NAME, ROOT, SITE, guest
 
 PORT = 8765
 # piece drawings by Colin M.L. Burnett, bundled with python-chess
@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "not analysed yet"})
             self.send(200, p.cache.read_bytes())
         elif u.path == "/api/players":
-            self.send(200, {"user": ME.user, "name": NAME, "guests": saved()})
+            self.send(200, {"user": ME.user, "name": NAME, "site": SITE, "guests": saved()})
         elif u.path == "/api/status":
             self.send(200, job)
         elif u.path == "/api/game":

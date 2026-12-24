@@ -4,7 +4,7 @@ usage: python publish.py [--build]   (--build stops before pushing)
 The copy is public to anyone who can open the app. It shows your username, never the name in config.json."""
 import base64, gzip, json, shutil, subprocess, sys
 import insights
-from db import ME, NAME, ROOT
+from db import ME, NAME, ROOT, SITE
 from server import FAVICON, PIECES
 
 LIVE, SOURCE = ROOT / "live", ROOT / "streamlit"
@@ -15,7 +15,7 @@ def build():
     report = json.loads(ME.cache.read_text())
     report["name"] = ME.user
     details = {g["id"]: insights.game_detail(g["id"]) for g in report["games"]}
-    data = json.dumps({"report": report, "details": details, "pieces": PIECES.decode()}, separators=(",", ":"))
+    data = json.dumps({"site": SITE, "report": report, "details": details, "pieces": PIECES.decode()}, separators=(",", ":"))
     if NAME.lower() != ME.user and NAME.lower() in data.lower():
         sys.exit("Stopped: the name in config.json would have been published.")
     page = (ROOT / "index.html").read_text()

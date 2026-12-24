@@ -10,6 +10,7 @@ try:
     _config = json.loads(CONFIG.read_text())
     USER = _config["username"].strip().lower()
     NAME = _config.get("name") or USER      # shown at the top of the dashboard
+    SITE = _config.get("website") or ""     # optional link at the bottom
 except FileNotFoundError:
     sys.exit("No config.json yet. Run ./chess to set up, or copy config.example.json.")
 

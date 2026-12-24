@@ -81,6 +81,9 @@ Accuracy uses Lichess's published formulas, so it reads higher than chess.com's 
 
 ## Your data
 
+To link your own website at the bottom of the page, add `"website": "https://..."` to
+`config.json`.
+
 Your username (`config.json`), games, reports and lookups stay on your computer and are listed in
 `.gitignore`, unless you choose to share a read-only copy. To switch to another username, delete `config.json`, `chess.db` and `data.json`, then
 run `./chess` again.
