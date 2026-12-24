@@ -10,6 +10,7 @@ setup() {
   if ! .venv/bin/python -c "import chess.engine, certifi" 2>/dev/null; then
     echo "Installing Python packages..."
     [[ -x .venv/bin/python ]] || python3 -m venv .venv || exit 1
+    .venv/bin/python -m pip --version >/dev/null 2>&1 || .venv/bin/python -m ensurepip >/dev/null || exit 1
     .venv/bin/python -m pip install -q -r requirements.txt || exit 1
   fi
   # some Mac versions of Python come without the certificates needed to reach chess.com
