@@ -1,0 +1,42 @@
+#!/bin/zsh
+# chess          start the dashboard (if needed) and open it
+# chess update   get new games, analyse them, then open it
+# chess stop     stop the dashboard
+here="${0:A:h}"; cd "$here" || exit 1
+url=http://localhost:8765
+# first run: install the Python packages, ask for a username, then analyse the games
+setup() {
+  command -v stockfish >/dev/null || [[ -x /opt/homebrew/bin/stockfish ]] || { echo "Stockfish is missing. Install it with: brew install stockfish"; exit 1 }
+  if ! .venv/bin/python -c "import chess.engine, certifi" 2>/dev/null; then
+    echo "Installing Python packages..."
+    [[ -x .venv/bin/python ]] || python3 -m venv .venv || exit 1
+    .venv/bin/python -m pip install -q -r requirements.txt || exit 1
+  fi
+  # some Mac versions of Python come without the certificates needed to reach chess.com
+  export SSL_CERT_FILE="${SSL_CERT_FILE:-$(.venv/bin/python -m certifi)}"
+  [[ -f config.json ]] || .venv/bin/python configure.py || exit 1
+}
+first() {
+  [[ -f data.json ]] && return
+  echo "Analysing your games for the first time. Hundreds of games can take 20 minutes or more."
+  .venv/bin/python update.py || exit 1
+}
+up() { curl -fs -m 2 $url/api/status >/dev/null 2>&1 }
+case "${1:-start}" in
+  start)
+    if ! up; then
+      setup; first
+      echo "Starting the dashboard..."
+      nohup .venv/bin/python "$here/server.py" >server.log 2>&1 </dev/null &!
+      for i in {1..60}; do up && break; sleep 0.5; done
+      up || { echo "It didn't start. Details:"; tail -5 server.log; exit 1 }
+    fi
+    echo "Chess dashboard is running at $url  (stop it with: chess stop)"
+    [[ -n $CHESS_NO_OPEN ]] || open $url ;;
+  update) setup; exec .venv/bin/python update.py --open ;;
+  stop)
+    # only ever stops this dashboard, never another program using the port
+    pids=($(pgrep -f "$here/server.py"))
+    if (( $#pids )); then kill $pids && echo "Dashboard stopped."; else echo "The dashboard isn't running."; fi ;;
+  *) echo "Usage: chess [update|stop]"; exit 1 ;;
+esac

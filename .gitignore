@@ -1,0 +1,15 @@
+# Personal: your username, games and reports, and those of players you look up
+config.json
+data.json
+*.db
+*.db-*
+*.tmp
+guests/
+
+# Local machine
+.venv/
+__pycache__/
+*.log
+.claude/
+.DS_Store
+.env*
