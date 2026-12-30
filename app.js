@@ -22,7 +22,11 @@ const sum = (a, f = x => x) => a.reduce((s, x) => s + f(x), 0);
 const mean = (a, f = x => x) => a.length ? sum(a, f) / a.length : null;
 const f1 = x => x == null ? "–" : x.toFixed(1), pct = x => x == null ? "–" : Math.round(x) + "%";
 const day = t => new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short"});
+/* a date as 2026-12-27, in this computer's time zone */
+const dateKey = t => { const d = new Date(t * 1000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
+const oneDay = () => S.days === 1, inPeriod = g => oneDay() ? dateKey(g.end_time) === S.day : g.end_time >= Date.now() / 1000 - S.days * 86400;
 const clock = s => s == null ? "–" : Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const timeOf = t => new Date(t * 1000).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const score = gs => gs.length ? 100 * sum(gs, g => g.outcome === "win" ? 1 : g.outcome === "draw" ? .5 : 0) / gs.length : null;
 const count = (gs, o) => gs.filter(g => g.outcome === o).length;
@@ -41,7 +45,7 @@ const CAUSE = {
   positional: ["Weak move, no material lost", "These are plans, king safety and piece activity. Review them in the explorer."],
 };
 const HOW = {checkmated: "Checkmate", resigned: "Resignation", timeout: "Time", abandoned: "Abandoned"};
-let D, S = {days: 184, color: "all", cause: null, kind: "all", sort: "big"}, G, A, M, B, fits = [];
+let D, S = {days: 184, day: null, color: "all", cause: null, kind: "all", sort: "big"}, G, A, M, B, fits = [];
 
 /* ---------- tooltip and charts ---------- */
 const tip = $("#tip");
@@ -147,7 +151,7 @@ function causeStats() {
 }
 /* only call it a change when it is bigger than the usual game-to-game noise */
 const changed = c => c.n >= 20 && Math.abs(c.late - c.early) >= 1.64 * Math.sqrt(c.n) / (A.length / 2);
-const trend = c => { const d = c.late - c.early; return !changed(c) ? h("span", {class: "sub"}, "No clear change") : h("span", {class: d < 0 ? "up" : "down", style: "font-size:14px"}, `${d < 0 ? "▼" : "▲"} ${c.early ? Math.round(Math.abs(100 * d / c.early)) + "%" : ""} ${d < 0 ? "fewer" : "more"} lately`); };
+const trend = c => { if (oneDay()) return null; const d = c.late - c.early; return !changed(c) ? h("span", {class: "sub"}, "No clear change") : h("span", {class: d < 0 ? "up" : "down", style: "font-size:14px"}, `${d < 0 ? "▼" : "▲"} ${c.early ? Math.round(Math.abs(100 * d / c.early)) + "%" : ""} ${d < 0 ? "fewer" : "more"} lately`); };
 function phaseStats() {
   return ["opening", "middlegame", "endgame"].map(p => { const x = A.map(g => g.phases[p]).filter(Boolean), n = sum(x, v => v[0]);
     return {p, n, games: x.length, acc: n ? sum(x, v => v[1]) / n : null, bad: n ? 100 * sum(x, v => v[2]) / n : null}; });
@@ -158,7 +162,7 @@ function openingStats() {
   return Object.entries(by).map(([k, gs]) => {
     const [color, name] = k.split("|"), e = gs.filter(g => g.exit != null && g.analyzed), seen = {};
     for (const g of gs) if (g.early) seen[g.early] = (seen[g.early] || 0) + 1;
-    return {color, name, gs, n: gs.length, score: score(gs), exit: e.length >= 5 ? mean(e, g => g.exit) : null, fen: Object.entries(seen).sort((a, b) => b[1] - a[1])[0]?.[0]};
+    return {color, name, gs, n: gs.length, score: score(gs), exit: e.length >= (oneDay() ? 1 : 5) ? mean(e, g => g.exit) : null, fen: Object.entries(seen).sort((a, b) => b[1] - a[1])[0]?.[0]};
   }).sort((a, b) => b.n - a.n);
 }
 const head = t => h("h2", {}, t), sec = (t, s) => h("div", {class: "sec"}, h("h3", {}, t), s && h("span", {class: "sub"}, s));
@@ -166,7 +170,7 @@ const head = t => h("h2", {}, t), sec = (t, s) => h("div", {class: "sec"}, h("h3
 /* ---------- views ---------- */
 function overview() {
   /* one rating for both colours, so these ignore the colour filter */
-  const R = D.games.filter(g => g.end_time >= Date.now() / 1000 - S.days * 86400), last = R.at(-1), diff = last.my_rating - R[0].my_rating, won = A.filter(g => g.best >= 85), conv = won.filter(g => g.outcome === "win"), low = A.filter(g => g.worst <= 15), saved = low.filter(g => g.outcome !== "loss");
+  const R = D.games.filter(inPeriod), last = R.at(-1), from = oneDay() && D.games[D.games.indexOf(R[0]) - 1] || R[0], diff = last.my_rating - from.my_rating, won = A.filter(g => g.best >= 85), conv = won.filter(g => g.outcome === "win"), low = A.filter(g => g.worst <= 15), saved = low.filter(g => g.outcome !== "loss");
   const cs = causeStats(), fixes = cs.filter(c => c.k !== "positional").sort((a, b) => b.cost - a.cost).slice(0, 3), good = [], bl = M.filter(m => m.grade === "blunder").length;
   const ph = phaseStats().filter(p => p.n > 100).sort((a, b) => b.acc - a.acc), op = openingStats().filter(o => o.n >= 12).sort((a, b) => b.score - a.score)[0];
   const imp = cs.filter(c => c.k !== "positional" && c.late < c.early && changed(c)).sort((a, b) => (b.early - b.late) - (a.early - a.late))[0];
@@ -179,15 +183,15 @@ function overview() {
   const fact = (l, v, s) => h("div", {}, h("p", {class: "sub"}, l), h("div", {class: "v"}, v), h("p", {class: "sub"}, s));
   const used = new Set(), example = c => { const p = [...c.ms].reverse(), m = p.find(m => m.loss >= 30 && !used.has(m.g)) || p[0]; used.add(m.g); return m; };
   return [
-    h("div", {class: "hero"}, h("div", {}, h("p", {class: "sub"}, "10-minute rapid"), h("div", {class: "big"}, String(last.my_rating)), h("p", {class: diff >= 0 ? "up" : "down", style: "margin-top:8px"}, `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)} ${WHO ? "over these games" : "in this period"}`),
+    h("div", {class: "hero"}, h("div", {}, h("p", {class: "sub"}, "10-minute rapid"), h("div", {class: "big"}, String(last.my_rating)), h("p", {class: diff >= 0 ? "up" : "down", style: "margin-top:8px"}, `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)} ${WHO ? "over these games" : oneDay() ? "on this day" : "in this period"}`),
       h("p", {class: "sub", style: "margin:2px 0 24px"}, D.peak && ["Peak rating ", h("b", {style: "color:var(--ink);font-weight:600"}, String(D.peak.rating)), `, ${day(D.peak.t)}${new Date(D.peak.t * 1000).getFullYear() === new Date().getFullYear() ? "" : " " + new Date(D.peak.t * 1000).getFullYear()}`]),
       wdl(G), h("div", {class: "res"}, WDL.map(([o, n, c], i) => h("div", {}, h("b", {}, shares(G)[i] + "%"), h("span", {class: "sub"}, h("span", {class: "key", style: `background:${c};margin-right:6px`}), `${n} ${count(G, o)}`))))),
-      h("div", {}, lineChart([{name: "rating", color: "var(--s1)", pts: R.map(g => ({x: g.end_time, y: g.my_rating}))}], {fmt: v => String(Math.round(v)), H: 250, area: true}))),
+      h("div", {}, lineChart([{name: "rating", color: "var(--s1)", pts: R.map(g => ({x: g.end_time, y: g.my_rating}))}], {fmt: v => String(Math.round(v)), H: 250, area: true, ...(oneDay() && {label: timeOf})}))),
     h("div", {class: "facts"}, fact("Accuracy", f1(mean(A, g => g.acc)), "average, from Stockfish"),
       fact("Blunders a game", A.length ? (bl / A.length).toFixed(1) : "–", "each costs 20+ points of winning chance"), fact("Winning positions won", won.length ? pct(100 * conv.length / won.length) : "–", won.length ? `${won.length - conv.length} of ${won.length} slipped away` : "none in this selection")),
     h("div", {class: "sec"}, h("h3", {}, "Fix these first"), h("span", {class: "sub"}, "What costs you the most. Click one to see your own examples.")),
     fixes.length ? h("div", {class: "g g3"}, fixes.map(c => { const m = example(c); return h("button", {class: "card fix", onclick: () => openCause(c.k)}, h("div", {}, board(m.fen, m.color === "black", {arrows: arrowsOf(m)}), h("p", {class: "sub", style: "margin-top:8px"}, side(m.color))),
-      h("div", {}, h("h3", {}, c.name), h("p", {class: "sub"}, `${c.n} times, in ${pct(100 * c.games / A.length)} of games`), trend(c), h("p", {style: "margin-top:10px;font-size:14px"}, c.tip))); })) : none(),
+      h("div", {}, h("h3", {}, c.name), h("p", {class: "sub"}, `${plural(c.n, "time")}, in ${pct(100 * c.games / A.length)} of games`), trend(c), h("p", {style: "margin-top:10px;font-size:14px"}, c.tip))); })) : none(),
     h("div", {class: "sec"}, h("h3", {}, "What's going well")), good.length ? h("div", {class: "g", style: `grid-template-columns:repeat(${good.length},1fr)`}, good.map(([a, b]) => h("div", {class: "good"}, h("b", {}, a), h("p", {class: "sub"}, b)))) : none(),
     h("div", {class: "sec"}, h("h3", {}, "Recent games"), h("span", {class: "sub"}, "Up is a win, down is a loss, newest on the right. Click to replay.")),
     h("div", {class: "form"}, G.slice(-60).map(g => h("button", {class: g.outcome, "aria-label": gline(g), ...hover(gline(g), [[g.analyzed ? f1(g.acc) : "–", "accuracy"], [cap(g.color), "was your colour"]]), onclick: () => { hide(); openGame(g.id); }}, h("i", {})))),
@@ -205,8 +209,8 @@ function mistakes() {
       card("What goes wrong", "Times per 100 games. Click one to look closer.", bars(cs.map(x => ({label: x.name, value: 100 * x.n / A.length, on: x === c, tip: [[x.n, "times"], [f1(x.cost / x.n), "points of winning chance lost on average"]], onclick: () => { hide(); S.cause = x.k; draw(); }})), {fmt: v => v.toFixed(0), lab: 200})),
       h("div", {class: "card"}, h("div", {style: "display:flex;justify-content:space-between;gap:16px;align-items:start"}, h("div", {}, h("h3", {style: "font-size:20px"}, c.name), trend(c)), h("button", {class: "btn", onclick: () => openCause(c.k)}, `See all ${c.n}`)), h("p", {style: "margin:10px 0 18px"}, c.tip),
         h("div", {class: "g g3 trio", style: "gap:16px"}, ex.map(m => h("button", {class: "row", style: "padding:0", onclick: () => openMoment(m), "aria-label": `Open ${moveNo(m.ply)} ${m.played}`}, board(m.fen, m.color === "black", {arrows: arrowsOf(m)}), h("p", {class: "sub", style: "margin-top:8px"}, side(m.color)), h("p", {class: "sub"}, `${pct(m.before)} → ${pct(m.after)}`)))),
-        h("div", {style: "margin:14px 0 18px"}, legend([["You played", "var(--neg)"], ["Stockfish prefers", "var(--s1)"]])), h("p", {class: "sub"}, "Per game, by week"), lineChart([{name: c.name.toLowerCase(), color: "var(--s1)", pts: weekly(A, perGame(m => m.cause === c.k))}], {H: 130, zero: true, fmt: v => v.toFixed(2)}))),
-    h("div", {class: "g g2 gap"}, card("Blunders and mistakes over time", "Average per game, by week", legend([["Blunders", "var(--s1)"], ["Mistakes", "var(--s2)"]]), lineChart([{name: "blunders", color: "var(--s1)", pts: bl}, {name: "mistakes", color: "var(--s2)", pts: mi}], {zero: true}), numbers(["Week of", "Blunders", "Mistakes", "Games"], bl.map((p, i) => [day(p.x), f1(p.y), f1(mi[i].y), p.n]))),
+        h("div", {style: "margin:14px 0 18px"}, legend([["You played", "var(--neg)"], ["Stockfish prefers", "var(--s1)"]])), !oneDay() && h("p", {class: "sub"}, "Per game, by week"), !oneDay() && lineChart([{name: c.name.toLowerCase(), color: "var(--s1)", pts: weekly(A, perGame(m => m.cause === c.k))}], {H: 130, zero: true, fmt: v => v.toFixed(2)}))),
+    h("div", {class: "g g2 gap"}, !oneDay() && card("Blunders and mistakes over time", "Average per game, by week", legend([["Blunders", "var(--s1)"], ["Mistakes", "var(--s2)"]]), lineChart([{name: "blunders", color: "var(--s1)", pts: bl}, {name: "mistakes", color: "var(--s2)", pts: mi}], {zero: true}), numbers(["Week of", "Blunders", "Mistakes", "Games"], bl.map((p, i) => [day(p.x), f1(p.y), f1(mi[i].y), p.n]))),
       card("Pieces you hang", "How often each was left to be taken", bars(pieces, {fmt: String, lab: 70}), numbers(["Mistake", "First half", "Second half", ""], cs.map(x => [x.name, x.early.toFixed(2), x.late.toFixed(2), trend(x)]))))];
 }
 function phases() {
@@ -215,20 +219,20 @@ function phases() {
   return [head(ok.length > 1 ? `Your ${ok[0].p} needs the most work: ${f1(ok[0].bad)} mistakes per 100 moves, against ${f1(ok.at(-1).bad)} in the ${ok.at(-1).p}.` : "Game phases"),
     h("div", {class: "g g3"}, ps.map(p => h("div", {class: "card"}, h("h3", {}, h("span", {class: "key", style: `background:${C[p.p]}`}), cap(p.p)), h("p", {class: "sub"}, what[p.p]), h("div", {class: "v", style: "font-size:46px;margin-top:14px"}, f1(p.bad)), h("p", {class: "sub"}, "mistakes per 100 moves"),
       h("p", {class: "sub", style: "margin-top:12px"}, `Accuracy ${f1(p.acc)}, from ${plural(p.games, "game")}`)))),
-    h("div", {class: "gap"}, card("Accuracy by phase", "By week", legend(ps.map(p => [cap(p.p), C[p.p]])), lineChart(wk, {H: 280}), numbers(["Phase", "Week of", "Accuracy", "Games"], wk.flatMap(s => s.pts.map(p => [cap(s.name), day(p.x), f1(p.y), p.n])))))];
+    !oneDay() && h("div", {class: "gap"}, card("Accuracy by phase", "By week", legend(ps.map(p => [cap(p.p), C[p.p]])), lineChart(wk, {H: 280}), numbers(["Phase", "Week of", "Accuracy", "Games"], wk.flatMap(s => s.pts.map(p => [cap(s.name), day(p.x), f1(p.y), p.n])))))];
 }
 function openings() {
-  const os = openingStats().filter(o => o.n >= 5), reg = os.filter(o => o.n >= 12).sort((a, b) => b.score - a.score), lab = o => `${o.name} as ${cap(o.color)}`;
+  const os = openingStats().filter(o => oneDay() || o.n >= 5), reg = os.filter(o => o.n >= 12).sort((a, b) => b.score - a.score), lab = o => `${o.name} as ${cap(o.color)}`;
   const block = c => { const r = os.filter(o => o.color === c); return h("div", {}, h("div", {class: "sec", style: "margin-top:0"}, h("h3", {}, h("span", {class: "side"}, disc(c), `As ${cap(c)}`))),
-    r.length ? [r.slice(0, 3).map(o => h("div", {class: "card op", style: "margin-bottom:14px;padding:16px"}, o.fen ? board(o.fen, c === "black") : h("span", {}), h("div", {}, h("div", {style: "display:flex;justify-content:space-between;gap:12px"}, h("h3", {}, o.name), h("h3", {}, pct(o.score))), h("p", {class: "sub", style: "margin:2px 0 12px"}, `${o.n} games. ${pct(o.exit)} winning chance after move 10.`), wdl(o.gs)))),
+    r.length ? [r.slice(0, 3).map(o => h("div", {class: "card op", style: "margin-bottom:14px;padding:16px"}, o.fen ? board(o.fen, c === "black") : h("span", {}), h("div", {}, h("div", {style: "display:flex;justify-content:space-between;gap:12px"}, h("h3", {}, o.name), h("h3", {}, pct(o.score))), h("p", {class: "sub", style: "margin:2px 0 12px"}, `${plural(o.n, "game")}. ${pct(o.exit)} winning chance after move 10.`), wdl(o.gs)))),
       r.length > 3 && table(["Opening", "Games", "Result", "Score", "Move 10"], r.slice(3).map(o => [o.name, o.n, wdl(o.gs), pct(o.score), pct(o.exit)]))] : none()); };
   return [head(reg.length > 1 ? `Best: ${lab(reg[0])}, ${pct(reg[0].score)}. Toughest: ${lab(reg.at(-1))}, ${pct(reg.at(-1).score)}.` : "Openings"),
     h("div", {class: "g", style: `gap:36px;grid-template-columns:${S.color === "all" ? "1fr 1fr" : "minmax(0,760px)"}`}, S.color !== "black" && block("white"), S.color !== "white" && block("black")),
-    h("div", {style: "margin-top:24px"}, legend(WDL.map(w => [w[1], w[2]])), h("p", {class: "sub", style: "margin-top:6px"}, "Score counts a draw as half a win. Winning chance after move 10 comes from Stockfish: above 50% means you left the opening ahead. Openings with 5+ games."))];
+    h("div", {style: "margin-top:24px"}, legend(WDL.map(w => [w[1], w[2]])), h("p", {class: "sub", style: "margin-top:6px"}, "Score counts a draw as half a win. Winning chance after move 10 comes from Stockfish: above 50% means you left the opening ahead." + (oneDay() ? "" : " Openings with 5+ games.")))];
 }
 function habits() {
   const cl = (pre, keys) => keys.map(k => { const x = A.map(g => g.clock[pre + k]).filter(Boolean), n = sum(x, v => v[0]), y = n ? 100 * sum(x, v => v[1]) / n : 0; return {label: cap(k), n, value: y, tip: [[f1(y), "mistakes per 100 moves"], [n.toLocaleString(), "moves"]]}; }).filter(r => r.n >= 20);
-  const sc = groups => groups.filter(([, gs]) => gs.length >= 5).map(([label, gs]) => ({label, value: score(gs), n: gs.length, tip: [[pct(score(gs)), "score"], [gs.length, "games"]]}));
+  const sc = groups => groups.filter(([, gs]) => gs.length >= (oneDay() ? 1 : 5)).map(([label, gs]) => ({label, value: score(gs), n: gs.length, tip: [[pct(score(gs)), "score"], [gs.length, "games"]]}));
   const ctx = sc([["First of a sitting", "fresh"], ["Right after a win", "after_win"], ["Right after a loss", "after_loss"]].map(([l, k]) => [l, G.filter(g => g.ctx === k)])), hr = g => new Date(g.end_time * 1000).getHours();
   const hrs = sc([["Midnight–6am", 0, 6], ["6am–noon", 6, 12], ["Noon–6pm", 12, 18], ["6pm–midnight", 18, 24]].map(([l, a, b]) => [l, G.filter(g => hr(g) >= a && hr(g) < b)]));
   const lc = mean(A.filter(g => g.outcome === "loss" && g.final_clock != null), g => g.final_clock), n = r => numbers(["", "Value", "Sample"], r.map(x => [x.label, f1(x.value), x.n.toLocaleString()]));
@@ -236,7 +240,7 @@ function habits() {
   const pace = cl("pace:", ["under 3s", "3-10s", "10-30s", "over 30s"]), left = cl("left:", ["over 3 min", "1-3 min", "under 1 min"]);
   return [head(lc == null ? "Time and habits" : `When you lose, you still have ${clock(lc)} on the clock on average. You have time to double-check.`),
     h("div", {class: "g g2"}, card("Mistakes by thinking time", "Per 100 moves. Hard positions take longer, so slow moves aren't worse because they're slow.", bars(pace, {lab: 110}), n(pace)), card("Mistakes by time left", "Per 100 moves", bars(left, {lab: 110}), n(left)),
-      card("Score by what came before", "Games within an hour of each other count as one sitting", bars(ctx, {fmt: pct, max: 100, lab: 140}), n(ctx)), card("Score by time of day", "In this computer's time zone", bars(hrs, {fmt: pct, max: 100, lab: 110}), n(hrs)), h("div", {class: "wide"}, card("How your losses end", `${losses.length} losses`, bars(ends, {fmt: String, lab: 110}))))];
+      card("Score by what came before", "Games within an hour of each other count as one sitting", bars(ctx, {fmt: pct, max: 100, lab: 140}), n(ctx)), card("Score by time of day", "In this computer's time zone", bars(hrs, {fmt: pct, max: 100, lab: 110}), n(hrs)), h("div", {class: "wide"}, card("How your losses end", `${losses.length} ${losses.length === 1 ? "loss" : "losses"}`, bars(ends, {fmt: String, lab: 110}))))];
 }
 
 const GEM = {brilliant: ["Brilliant", "var(--s3)"], tricky: ["Tricky", "var(--s2)"]};
@@ -314,10 +318,10 @@ function games() {
 const VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
 async function viewer(id, ply) {
   const token = {}; V = {token};
-  const r = await fetch(`/api/game?id=${encodeURIComponent(id)}&${forWho}`);
-  if (V.token !== token || !$("#stage")) return;
+  const r = await fetch(`/api/game?id=${encodeURIComponent(id)}&${forWho}`), d = await r.json();
+  if (V?.token !== token || !$("#stage")) return;   /* you've moved on while it loaded */
   if (!r.ok) return $("#stage").replaceChildren(none("Couldn't load this game."));
-  const d = await r.json(), mine = d.color === "white" ? 0 : 1, frames = [];
+  const mine = d.color === "white" ? 0 : 1, frames = [];
   /* each of your mistakes gets an extra step: the position you were looking at, with both moves drawn */
   d.moves.forEach((m, i) => { const pre = i ? d.moves[i - 1] : {fen: d.start, white: 52}; if (i % 2 === mine && m.loss >= 10) frames.push({i, ask: true, fen: pre.fen, white: pre.white, m}); frames.push({i, fen: m.fen, white: m.white, m}); });
   V = {token, d, g: byId(id), mine, frames, f: Math.max(0, frames.findIndex(f => f.i === ply)), gems: new Map(D.gems.filter(b => b.g === id).map(b => [b.ply, b])), notes: new Map(D.moments.filter(m => m.g === id && m.cause).map(m => [m.ply, m]))};
@@ -350,18 +354,32 @@ addEventListener("keydown", e => { if (view() !== "games" || !V?.frames || /SELE
 /* ---------- state ---------- */
 const VIEWS = {overview: ["Overview", overview], ...(WHO ? {compare: ["Compare", compare]} : {}), openings: ["Openings", openings], mistakes: ["Mistakes", mistakes], phases: ["Phases", phases], special: ["Brilliant and tricky", special], habits: ["Time and habits", habits], games: ["Games", games]};
 const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
+/* one day at a time: the arrows skip days without games */
+function dates() {
+  $("#day").hidden = !oneDay();
+  if (!oneDay()) return;
+  const days = [...new Set(D.games.filter(g => S.color === "all" || g.color === S.color).map(g => dateKey(g.end_time)))];
+  S.day ||= days.at(-1) || dateKey(Date.now() / 1000);
+  const go = (id, to) => { $(id).disabled = !to; $(id).onclick = () => { S.day = to; draw(); }; }, n = D.games.filter(g => inPeriod(g) && (S.color === "all" || g.color === S.color)).length;
+  go("#prev", days.filter(d => d < S.day).at(-1)); go("#next", days.find(d => d > S.day));
+  $("#date").textContent = new Date(S.day + "T12:00").toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: "numeric"});
+  $("#played").textContent = plural(n, "game");
+  const pick = $("#pick"); pick.value = S.day; pick.min = days[0] || ""; pick.max = dateKey(Date.now() / 1000);
+  pick.onchange = () => { if (pick.value) { S.day = pick.value; draw(); } };
+}
 function draw() {
   if (!D) return;
-  const cut = Date.now() / 1000 - S.days * 86400, v = view();
-  G = D.games.filter(g => g.end_time >= cut && (S.color === "all" || g.color === S.color)); A = G.filter(g => g.analyzed);
+  const v = view();
+  dates();
+  G = D.games.filter(g => inPeriod(g) && (S.color === "all" || g.color === S.color)); A = G.filter(g => g.analyzed);
   const ids = new Set(A.map(g => g.id)); M = D.moments.filter(m => ids.has(m.g)); B = D.gems.filter(b => ids.has(b.g));
   $("#nav").replaceChildren(...Object.entries(VIEWS).map(([k, [l]]) => h("a", {href: "#" + k, "aria-current": k === v ? "page" : null}, l)));
   const nav = $("#nav"), cur = nav.querySelector("[aria-current]"); nav.scrollLeft = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
-  for (const [id, key, opts] of [["#period", "days", [[7, "7 days"], [30, "30 days"], [90, "90 days"], [184, "6 months"]]], ["#color", "color", [["all", "Both"], ["white", "White"], ["black", "Black"]]]])
+  for (const [id, key, opts] of [["#period", "days", [[1, "1 day"], [7, "7 days"], [30, "30 days"], [90, "90 days"], [184, "6 months"]]], ["#color", "color", [["all", "Both"], ["white", "White"], ["black", "Black"]]]])
     $(id).replaceChildren(...opts.map(([x, l]) => h("button", {"aria-pressed": String(S[key] === x), onclick: () => { S[key] = x; draw(); }}, (x === "white" || x === "black") && disc(x), l)));
   for (const a of document.querySelectorAll("[data-home]")) a.href = "/" + (v === "compare" ? "" : location.hash);
   V = null; hide();
-  $("#app").replaceChildren(...(G.length ? VIEWS[v][1]() : [none("No games in this selection.")]).flat().filter(Boolean));
+  $("#app").replaceChildren(...(G.length ? VIEWS[v][1]() : [none(oneDay() ? "No games on this day." : "No games in this selection.")]).flat().filter(Boolean));
   runFits();
 }
 addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
